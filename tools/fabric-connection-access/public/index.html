@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fabric connection access</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">LOCAL FABRIC TOOL</p>
+      <h1>Gateway connection access</h1>
+      <p>Grant a user access to selected gateway connections. Sign in with <code>fab auth login</code> in a terminal first.</p>
+    </header>
+    <section aria-labelledby="connections-title">
+      <div class="section-heading">
+        <div><h2 id="connections-title">1. Choose connections</h2><p>Only connections visible to your Fabric CLI account are listed.</p></div>
+        <button id="load" type="button">Load connections</button>
+      </div>
+      <div class="toolbar">
+        <label>Search <input id="search" type="search" placeholder="Name, type, path, or ID" disabled></label>
+        <label>Show <select id="type-filter" disabled><option value="gateway">Gateway connections</option><option value="all">All connections</option></select></label>
+      </div>
+      <div class="selection-bar">
+        <label><input id="select-visible" type="checkbox" disabled> Select all matching gateway connections</label>
+        <span id="counts">No connections loaded</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Select</th><th scope="col">Connection</th><th scope="col">Connectivity</th><th scope="col">My role</th></tr></thead>
+          <tbody id="connections"><tr><td colspan="4" class="empty">Load connections to begin.</td></tr></tbody>
+        </table>
+      </div>
+      <p class="hint">Only standard on-premises and virtual network gateway connections can be selected. Other types are shown for reference.</p>
+    </section>
+    <section aria-labelledby="assign-title">
+      <h2 id="assign-title">2. Add user</h2>
+      <p>Enter the user's Microsoft Entra object ID (not their email or application ID). The <strong>User</strong> role will be added; existing permissions are not intentionally changed.</p>
+      <form id="assign">
+        <label for="user-id">User object ID</label>
+        <div class="assign-row">
+          <input id="user-id" name="user-id" required placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+          <button id="submit" type="submit" disabled>Review and add user</button>
+        </div>
+      </form>
+      <p class="hint">Sharing requires UserWithReshare or higher on the connection, or admin access to its gateway.</p>
+    </section>
+    <section aria-labelledby="results-title">
+      <h2 id="results-title">Results</h2>
+      <p id="status" role="status" aria-live="polite">Ready.</p>
+      <ul id="results"></ul>
+    </section>
+  </main>
+</body>
+</html>
