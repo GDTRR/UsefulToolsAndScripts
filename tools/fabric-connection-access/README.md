@@ -1,15 +1,23 @@
-# Fabric gateway connection access
+# Fabric connection access
 
 A local browser UI for adding a Microsoft Entra user to selected Fabric gateway
-connections with the **User** role. It uses your existing Fabric CLI login;
+and shareable cloud connections with the **User** role. It uses your existing Fabric CLI login;
 this tool does not require its own app registration.
+
+See [REQUIREMENTS.md](./REQUIREMENTS.md) for the extracted functional,
+security, operational, and acceptance requirements.
 
 ## Requirements and startup
 
 - Node.js 20 or later.
 - [Microsoft Fabric CLI](https://learn.microsoft.com/en-us/rest/api/fabric/articles/fabric-command-line-interface)
-  installed and available as `fab` on your PATH. A current version with
-  `fab api --output_format json` support is required.
+  installed and available as `fab` on your PATH. Install it with uv:
+
+  ```sh
+  uv tool install ms-fabric-cli
+  ```
+
+  A current version with `fab api --output_format json` support is required.
 - A Fabric account, permitted to use the Fabric CLI, and access to the relevant
   connections. Tenant consent or policy may affect CLI authentication.
 
@@ -34,21 +42,31 @@ be installed. Run `npm test` for the offline tests.
 
 1. Select **Load connections**. All pages of connections visible to the signed-in
    identity are loaded; this is not necessarily every connection in the tenant.
-2. Search by connection name, type, path, or ID. Select individual rows or all
-   matching gateway connections. Selections remain selected when hidden by a
-   search or filter, and the total includes hidden selections.
+2. Select **Shareable cloud connections** in the **Show** filter to find cloud
+   connections, or **All connections** to see all types. Search by connection
+   name, type, path, or ID. Select individual rows or all matching shareable
+   connections. Selections remain selected when hidden by a search or filter,
+   and the total includes hidden selections.
 3. Enter the user's **Microsoft Entra object ID** (a GUID), review the complete
    list in the confirmation dialog, and confirm.
 4. Review the result for each connection. Failures remain selected for review.
    If the page disconnects, verify assignments in Fabric before retrying: some
    operations might already have succeeded.
+5. Use **Review user access** to check a Microsoft Entra object ID separately.
+   The results show each connection where the user has a role assignment,
+   including the connection ID and assigned role. Results can be searched by
+   connection name or ID.
+6. While assignments run, watch the **Running log** for the current connection,
+   existing-access checks, additions, failures, and completion summary.
 
 The default view contains standard on-premises, virtual network, and streaming
-virtual network gateway connections. The all-connections view also shows
-non-gateway and personal connections, but does not allow selecting them.
+virtual network gateway connections. Shareable cloud connections can also be
+selected. The all-connections view shows personal and other unsupported
+connection types for reference, but does not allow selecting them.
 This tool adds connection roles, not gateway-level roles. It never removes or
 updates an existing role. Fabric may reject an assignment that already exists;
-the error is reported rather than changing the existing role.
+the tool checks existing role assignments first and reports `Already has access`
+instead of treating it as a new assignment failure.
 
 ## Permissions and limits
 

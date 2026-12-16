@@ -37,6 +37,21 @@ test('adds exactly the User role using the supplied IDs', async () => {
   });
 });
 
+test('checks existing User role assignments by principal ID', async () => {
+  const client = createFabricClient({
+    run: async () => output(200, {
+      value: [
+        { principal: { id: 'other-user', type: 'User' }, role: 'UserWithReshare' },
+        { principal: { id: 'target-user', type: 'User' }, role: 'Owner' },
+      ],
+    }),
+  });
+  assert.deepEqual(await client.checkUserAccess('connection-id', 'TARGET-USER'),
+    { hasAccess: true, role: 'Owner' });
+  assert.deepEqual(await client.checkUserAccess('connection-id', 'missing-user'),
+    { hasAccess: false });
+});
+
 test('handles throttling and rejects HTTP failures despite successful CLI execution', async () => {
   const delays = [];
   let calls = 0;

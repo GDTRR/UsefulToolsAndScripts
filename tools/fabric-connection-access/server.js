@@ -2,7 +2,7 @@ import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { createFabricClient, isGateway, isGuid } from './fabric.js';
+import { createFabricClient, isAssignable, isGuid } from './fabric.js';
 
 const publicDir = new URL('./public/', import.meta.url);
 const files = {
@@ -27,6 +27,8 @@ async function readJson(req) {
 export function createServer({ fabric = createFabricClient() } = {}) {
   const secret = randomBytes(32).toString('hex');
   let allowed = new Map();
+  let accessible = new Map();
+  let operationLog = [];
   let busy = false;
   const server = http.createServer(async (req, res) => {
     const port = server.address()?.port;
@@ -52,7 +54,14 @@ export function createServer({ fabric = createFabricClient() } = {}) {
         res.end(content);
       } else if (req.method === 'GET' && path === '/api/session') {
         send(200, { token: secret });
-      } else if (req.method === 'POST' && ['/api/connections', '/api/assign'].includes(path)) {
+      } else if (req.method === 'GET' && path === '/api/log') {
+        const supplied = Buffer.from(req.headers['x-local-token'] || '');
+        const expected = Buffer.from(secret);
+        if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+          return send(403, { error: 'Invalid local request.' });
+        }
+        send(200, { events: operationLog });
+      } else if (req.method === 'POST' && ['/api/connections', '/api/assign', '/api/access'].includes(path)) {
         const supplied = Buffer.from(req.headers['x-local-token'] || '');
         const expected = Buffer.from(secret);
         if (req.headers.origin !== origin || supplied.length !== expected.length ||
@@ -66,17 +75,22 @@ export function createServer({ fabric = createFabricClient() } = {}) {
           const input = await readJson(req);
           if (path === '/api/connections') {
             allowed = new Map();
+            accessible = new Map();
             const connections = await fabric.listConnections();
             const nextAllowed = new Map();
+            const nextAccessible = new Map();
             for (const connection of connections) {
               if (!isGuid(connection.id)) throw new Error('Fabric returned a connection with an invalid ID.');
-              if (isGateway(connection)) nextAllowed.set(connection.id.toLowerCase(), connection);
+              nextAccessible.set(connection.id.toLowerCase(), connection);
+              if (isAssignable(connection)) nextAllowed.set(connection.id.toLowerCase(), connection);
             }
             allowed = nextAllowed;
+            accessible = nextAccessible;
             send(200, { connections: connections.map(({ id, displayName, gatewayId, connectivityType, connectionDetails, myRole }) => ({
               id, displayName, gatewayId, connectivityType, connectionDetails, myRole,
+              assignable: isAssignable({ connectivityType }),
             })) });
-          } else {
+          } else if (path === '/api/assign') {
             if (!isGuid(input?.userId) || !Array.isArray(input.connectionIds) ||
                 input.connectionIds.length === 0 || input.connectionIds.length > 10_000 ||
                 input.connectionIds.some((id) => !isGuid(id))) {
@@ -84,18 +98,89 @@ export function createServer({ fabric = createFabricClient() } = {}) {
             }
             const ids = input.connectionIds.map((id) => id.toLowerCase());
             if (new Set(ids).size !== ids.length || ids.some((id) => !allowed.has(id))) {
-              return send(400, { error: 'Selection contains duplicate or unavailable gateway connections. Refresh the list.' });
+              return send(400, { error: 'Selection contains duplicate or unavailable shareable connections. Refresh the list.' });
             }
             const results = [];
+            operationLog = [{
+              type: 'operation_started',
+              message: `Starting assignment for ${ids.length} connection${ids.length === 1 ? '' : 's'}.`,
+            }];
             for (const id of ids) {
+              const connection = allowed.get(id);
+              const name = connection?.displayName || id;
               try {
-                await fabric.addUser(id, input.userId);
-                results.push({ id, success: true });
+                operationLog.push({
+                  type: 'checking_access',
+                  id,
+                  message: `Checking existing access for ${name} (${id})…`,
+                });
+                const access = fabric.checkUserAccess
+                  ? await fabric.checkUserAccess(id, input.userId)
+                  : { hasAccess: false };
+                if (access.hasAccess) {
+                  results.push({ id, success: true, alreadyHasAccess: true, role: access.role });
+                  operationLog.push({
+                    type: 'already_has_access',
+                    id,
+                    message: `${name} (${id}): already has ${access.role || 'User'} access.`,
+                  });
+                } else {
+                  operationLog.push({
+                    type: 'adding_user',
+                    id,
+                    message: `Adding User access to ${name} (${id})…`,
+                  });
+                  await fabric.addUser(id, input.userId);
+                  results.push({ id, success: true });
+                  operationLog.push({
+                    type: 'added',
+                    id,
+                    message: `${name} (${id}): added User access.`,
+                  });
+                }
               } catch (error) {
                 results.push({ id, success: false, error: error.message });
+                operationLog.push({
+                  type: 'failed',
+                  id,
+                  message: `${name} (${id}): ${error.message}`,
+                });
               }
             }
+            const successCount = results.filter((result) => result.success).length;
+            const alreadyCount = results.filter((result) => result.alreadyHasAccess).length;
+            operationLog.push({
+              type: 'completed',
+              message: `Finished: ${successCount - alreadyCount} added; ${alreadyCount} already had access; ${results.length - successCount} failed.`,
+            });
             send(200, { results });
+          } else {
+            if (!isGuid(input?.userId)) {
+              return send(400, { error: 'Provide a valid user object ID.' });
+            }
+            const allIds = [...accessible.values()].map((connection) => connection.id);
+            const connections = await Promise.all(allIds.map(async (id) => {
+              try {
+                const access = fabric.checkUserAccess
+                  ? await fabric.checkUserAccess(id, input.userId)
+                  : { hasAccess: false };
+                if (!access.hasAccess) return null;
+                const connection = accessible.get(id.toLowerCase());
+                return {
+                  id,
+                  displayName: connection.displayName,
+                  gatewayId: connection.gatewayId,
+                  connectivityType: connection.connectivityType,
+                  connectionDetails: connection.connectionDetails,
+                  role: access.role,
+                };
+              } catch (error) {
+                return { id, error: error.message };
+              }
+            }));
+            send(200, {
+              connections: connections.filter((connection) => connection !== null),
+            });
           }
         } finally {
           busy = false;

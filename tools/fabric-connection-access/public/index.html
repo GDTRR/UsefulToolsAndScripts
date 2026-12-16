@@ -11,8 +11,8 @@
   <main>
     <header>
       <p class="eyebrow">LOCAL FABRIC TOOL</p>
-      <h1>Gateway connection access</h1>
-      <p>Grant a user access to selected gateway connections. Sign in with <code>fab auth login</code> in a terminal first.</p>
+      <h1>Fabric connection access</h1>
+      <p>Grant a user access to selected gateway and shareable cloud connections. Sign in with <code>fab auth login</code> in a terminal first.</p>
     </header>
     <section aria-labelledby="connections-title">
       <div class="section-heading">
@@ -21,10 +21,10 @@
       </div>
       <div class="toolbar">
         <label>Search <input id="search" type="search" placeholder="Name, type, path, or ID" disabled></label>
-        <label>Show <select id="type-filter" disabled><option value="gateway">Gateway connections</option><option value="all">All connections</option></select></label>
+        <label>Show <select id="type-filter" disabled><option value="gateway">Gateway connections</option><option value="cloud">Shareable cloud connections</option><option value="all">All connections</option></select></label>
       </div>
       <div class="selection-bar">
-        <label><input id="select-visible" type="checkbox" disabled> Select all matching gateway connections</label>
+        <label><input id="select-visible" type="checkbox" disabled> Select all matching shareable connections</label>
         <span id="counts">No connections loaded</span>
       </div>
       <div class="table-wrap">
@@ -33,7 +33,7 @@
           <tbody id="connections"><tr><td colspan="4" class="empty">Load connections to begin.</td></tr></tbody>
         </table>
       </div>
-      <p class="hint">Only standard on-premises and virtual network gateway connections can be selected. Other types are shown for reference.</p>
+      <p class="hint">Standard gateway and shareable cloud connections can be selected. Personal and other connection types are shown for reference only.</p>
     </section>
     <section aria-labelledby="assign-title">
       <h2 id="assign-title">2. Add user</h2>
@@ -47,9 +47,29 @@
       </form>
       <p class="hint">Sharing requires UserWithReshare or higher on the connection, or admin access to its gateway.</p>
     </section>
+    <section aria-labelledby="access-title">
+      <div class="section-heading">
+        <div><h2 id="access-title">3. Review user access</h2><p>Find connections with an existing role assignment for a Microsoft Entra user.</p></div>
+      </div>
+      <div class="assign-row">
+        <label for="access-user-id">User object ID</label>
+        <input id="access-user-id" name="access-user-id" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+        <button id="check-access" type="button">Check access</button>
+      </div>
+      <label class="access-search">Search access results <input id="access-search" type="search" placeholder="Connection name or ID" disabled></label>
+      <div class="table-wrap access-table-wrap">
+        <table>
+          <thead><tr><th scope="col">Connection</th><th scope="col">Connection ID</th><th scope="col">Connectivity</th><th scope="col">Role</th></tr></thead>
+          <tbody id="access-results"><tr><td colspan="4" class="empty">Enter a user object ID and check access.</td></tr></tbody>
+        </table>
+      </div>
+      <p id="access-status" role="status" aria-live="polite"></p>
+    </section>
     <section aria-labelledby="results-title">
       <h2 id="results-title">Results</h2>
       <p id="status" role="status" aria-live="polite">Ready.</p>
+      <h3>Running log</h3>
+      <ul id="running-log" aria-live="polite" aria-relevant="additions"></ul>
       <ul id="results"></ul>
     </section>
   </main>

@@ -10,6 +10,8 @@ const gatewayTypes = new Set([
 ]);
 
 export const isGateway = (connection) => gatewayTypes.has(connection.connectivityType);
+export const isAssignable = (connection) => isGateway(connection) ||
+  connection.connectivityType === 'ShareableCloud';
 export const isGuid = (value) => typeof value === 'string' &&
   /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 
@@ -121,5 +123,57 @@ export function createFabricClient({ run = runFab, delay = sleep } = {}) {
     });
   }
 
-  return { listConnections, addUser };
+  async function listRoleAssignments(connectionId) {
+    const assignments = [];
+    const seen = new Set();
+    let token;
+    do {
+      const page = await request(`connections/${connectionId}/roleAssignments`, { token });
+      if (!page || !Array.isArray(page.value)) {
+        throw new Error(`Fabric returned invalid role assignments for connection ${connectionId}.`);
+      }
+      assignments.push(...page.value);
+      if (page.continuationToken != null && typeof page.continuationToken !== 'string') {
+        throw new Error(`Fabric returned an invalid role-assignment continuation token for connection ${connectionId}.`);
+      }
+      token = page.continuationToken || undefined;
+      if (token && page.continuationUri) {
+        let url;
+        try {
+          url = new URL(page.continuationUri);
+        } catch {
+          throw new Error('Fabric returned an invalid role-assignment continuation URL.');
+        }
+        if (url.protocol !== 'https:' || url.hostname !== 'api.fabric.microsoft.com' ||
+            url.pathname !== `/v1/connections/${connectionId}/roleAssignments` ||
+            !url.searchParams.has('continuationToken')) {
+          throw new Error('Fabric returned an unexpected role-assignment continuation URL.');
+        }
+        token = url.searchParams.get('continuationToken');
+        if (!token) throw new Error('Fabric returned an empty role-assignment continuation token.');
+      } else if (token) {
+        try {
+          token = decodeURIComponent(token);
+        } catch {
+          throw new Error('Fabric returned an invalid role-assignment continuation token.');
+        }
+      }
+      if (token && seen.has(token)) {
+        throw new Error(`Fabric returned a repeated role-assignment continuation token for connection ${connectionId}.`);
+      }
+      if (token) seen.add(token);
+    } while (token);
+    return assignments;
+  }
+
+  async function checkUserAccess(connectionId, userId) {
+    const assignments = await listRoleAssignments(connectionId);
+    const match = assignments.find((assignment) =>
+      assignment?.principal?.type === 'User' &&
+      typeof assignment?.principal?.id === 'string' &&
+      assignment.principal.id.toLowerCase() === userId.toLowerCase());
+    return match ? { hasAccess: true, role: match.role } : { hasAccess: false };
+  }
+
+  return { listConnections, listRoleAssignments, checkUserAccess, addUser };
 }

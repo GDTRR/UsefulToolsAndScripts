@@ -30,10 +30,15 @@ small { display: block; color: #68778b; margin-top: .2rem; overflow-wrap: anywhe
 form { margin-top: 1rem; }
 .assign-row { margin-top: .35rem; }
 .assign-row input { flex: 1; }
+.access-search { display: grid; gap: .35rem; margin: 1rem 0 .75rem; }
+.access-table-wrap { margin-top: .5rem; }
 .error { color: #a12121; }
 .success { color: #167347; }
 #results { padding-left: 1.4rem; overflow-wrap: anywhere; }
 #results li { margin: .4rem 0; }
+#running-log { min-height: 1.5rem; padding-left: 1.4rem; margin-bottom: 1rem; }
+#running-log li { margin: .35rem 0; }
+h3 { font-size: 1rem; margin: 1rem 0 .4rem; }
 @media (max-width: 650px) {
   .section-heading, .toolbar, .assign-row { align-items: stretch; flex-direction: column; }
   .selection-bar { align-items: start; flex-direction: column; }
